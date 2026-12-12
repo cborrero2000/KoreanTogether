@@ -3,6 +3,7 @@ export type ScreenName =
   | "hangul"
   | "vocab"
   | "masterlist"
+  | "core"
   | "casual"
   | "listening"
   | "guess"
