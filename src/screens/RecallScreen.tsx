@@ -7,9 +7,9 @@ import {
   startRecognition, RecognitionHandle, matchScore,
 } from "../speech/speech";
 import { reviewItems, reviewItemById, ReviewItem } from "../data/review";
-import { getDue, getCard, rate, nextLabel, stats, Grade } from "../srs";
+import { getDue, getAhead, getCard, rate, nextLabel, stats, Grade } from "../srs";
+import { recordSession } from "../stats";
 import { colors, font, shape, spacing, MIN_TOUCH } from "../theme";
-import { shuffle } from "../util";
 
 const SESSION = 20;
 const allIds = reviewItems.map((r) => r.id);
@@ -19,6 +19,7 @@ export function RecallScreen({ onBack }: { onBack: () => void }) {
   const [idx, setIdx] = useState(0);
   const [phase, setPhase] = useState<"cue" | "reveal">("cue");
   const [reviewed, setReviewed] = useState(0);
+  const [remembered, setRemembered] = useState(0);
   const [heard, setHeard] = useState("");
   const [listening, setListening] = useState(false);
   const recRef = useRef<RecognitionHandle | null>(null);
@@ -30,8 +31,18 @@ export function RecallScreen({ onBack }: { onBack: () => void }) {
   useEffect(() => () => stopRec(), []);
 
   function startQueue(ids: string[]) {
-    setQueue(ids); setIdx(0); setPhase("cue"); setReviewed(0); setHeard("");
+    setQueue(ids); setIdx(0); setPhase("cue"); setReviewed(0); setRemembered(0); setHeard("");
   }
+
+  // Save each finished session to the Progress screen (once).
+  const finished = queue !== null && idx >= queue.length && reviewed > 0;
+  const recordedFor = useRef<string[] | null>(null);
+  useEffect(() => {
+    if (finished && recordedFor.current !== queue) {
+      recordedFor.current = queue;
+      recordSession("recall", "기억하기 Recall", remembered, reviewed);
+    }
+  }, [finished]);
   function stopRec() {
     recRef.current?.stop(); recRef.current = null; setListening(false);
   }
@@ -76,7 +87,7 @@ export function RecallScreen({ onBack }: { onBack: () => void }) {
             title="미리 복습 · Review ahead"
             icon="⏩"
             variant="tonal"
-            onPress={() => startQueue(shuffle(allIds).slice(0, SESSION))}
+            onPress={() => startQueue(getAhead(allIds, Date.now(), SESSION).map((c) => c.id))}
             style={{ marginTop: spacing.sm }}
           />
         </ScrollView>
@@ -98,7 +109,7 @@ export function RecallScreen({ onBack }: { onBack: () => void }) {
           <Button
             title="더 하기 · Review ahead"
             variant="tonal"
-            onPress={() => startQueue(shuffle(allIds).slice(0, SESSION))}
+            onPress={() => startQueue(getAhead(allIds, Date.now(), SESSION).map((c) => c.id))}
             style={{ marginTop: spacing.sm, alignSelf: "stretch" }}
           />
         </Card>
@@ -115,6 +126,7 @@ export function RecallScreen({ onBack }: { onBack: () => void }) {
   function grade(g: Grade) {
     rate(item.id, g);
     setReviewed((n) => n + 1);
+    if (g !== "again") setRemembered((n) => n + 1);
     setHeard(""); setPhase("cue"); setIdx((k) => k + 1);
   }
   function startListening() {

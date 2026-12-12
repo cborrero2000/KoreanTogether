@@ -1,4 +1,5 @@
 import { getJSON, setJSON } from "./storage";
+import { localDateStr } from "./util";
 
 /**
  * A small, dependency-free spaced-repetition scheduler (Leitner-style) so the
@@ -27,6 +28,26 @@ const INTERVALS_MIN = [10, 60 * 24, 60 * 24 * 3, 60 * 24 * 7, 60 * 24 * 16, 60 *
 
 type Deck = Record<string, Card>;
 
+/**
+ * New cards introduced per day. With ~2,300 cards in the pool, treating every
+ * unseen card as "due" made the count meaningless; a daily dose of new cards
+ * (like Anki) keeps sessions finishable and the Home badge honest.
+ */
+export const NEW_PER_DAY = 15;
+const NEW_KEY = "kt_srs_new_v1";
+type NewToday = { date: string; count: number };
+
+function introducedToday(): number {
+  const n = getJSON<NewToday | null>(NEW_KEY, null);
+  return n && n.date === localDateStr() ? n.count : 0;
+}
+function noteIntroduced() {
+  setJSON(NEW_KEY, { date: localDateStr(), count: introducedToday() + 1 });
+}
+function isNew(c: Card | undefined): boolean {
+  return !c || c.reps === 0;
+}
+
 function load(): Deck {
   return getJSON<Deck>(KEY, {});
 }
@@ -45,16 +66,43 @@ function fresh(id: string, now: number): Card {
 }
 
 /**
- * Given the full set of item ids, return the cards that are due now (new items
- * count as due), oldest-due first. `limit` caps the size of a study session.
+ * The cards to study now: reviews that are due (oldest first), then today's
+ * remaining allowance of new cards (in the pool's order). `limit` caps the
+ * size of one study session.
  */
 export function getDue(allIds: string[], now = Date.now(), limit = 20): Card[] {
   const deck = load();
-  const due = allIds
-    .map((id) => deck[id] ?? fresh(id, now))
-    .filter((c) => c.due <= now)
-    .sort((a, b) => a.due - b.due);
-  return due.slice(0, limit);
+  const reviews = allIds
+    .map((id) => deck[id])
+    .filter((c): c is Card => !isNew(c) && c!.due <= now)
+    .sort((a, b) => a.due - b.due)
+    .slice(0, limit);
+  const room = Math.min(limit - reviews.length, Math.max(0, NEW_PER_DAY - introducedToday()));
+  const fresh_: Card[] = [];
+  for (const id of allIds) {
+    if (fresh_.length >= room) break;
+    if (isNew(deck[id])) fresh_.push(deck[id] ?? fresh(id, now));
+  }
+  return [...reviews, ...fresh_];
+}
+
+/**
+ * "Review ahead": studied cards that aren't due yet (soonest first), topped up
+ * with unseen cards if there aren't enough.
+ */
+export function getAhead(allIds: string[], now = Date.now(), limit = 20): Card[] {
+  const deck = load();
+  const upcoming = allIds
+    .map((id) => deck[id])
+    .filter((c): c is Card => !isNew(c) && c!.due > now)
+    .sort((a, b) => a.due - b.due)
+    .slice(0, limit);
+  const out = [...upcoming];
+  for (const id of allIds) {
+    if (out.length >= limit) break;
+    if (isNew(deck[id])) out.push(deck[id] ?? fresh(id, now));
+  }
+  return out;
 }
 
 /** The stored card for an id, or undefined if it has never been studied. */
@@ -62,16 +110,24 @@ export function getCard(id: string): Card | undefined {
   return load()[id];
 }
 
-/** How many of the given ids are due now (for the Home badge / counts). */
+/** Reviews due now plus today's remaining new cards (Home badge / counts). */
 export function dueCount(allIds: string[], now = Date.now()): number {
   const deck = load();
-  return allIds.reduce((n, id) => n + ((deck[id]?.due ?? 0) <= now ? 1 : 0), 0);
+  let reviews = 0;
+  let unseen = 0;
+  for (const id of allIds) {
+    const c = deck[id];
+    if (isNew(c)) unseen += 1;
+    else if (c!.due <= now) reviews += 1;
+  }
+  return reviews + Math.min(unseen, Math.max(0, NEW_PER_DAY - introducedToday()));
 }
 
 /** Apply a grade to a card and persist its new schedule. */
 export function rate(id: string, grade: Grade, now = Date.now()): Card {
   const deck = load();
   const card = deck[id] ?? fresh(id, now);
+  if (card.reps === 0) noteIntroduced();
   card.reps += 1;
   if (grade === "again") {
     card.box = 0;

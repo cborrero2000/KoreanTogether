@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Screen, Card, Body, Button, Pill, Rom } from "../components/UI";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { DoneCard } from "../components/DoneCard";
+import { useRound } from "../components/useRound";
 import {
   speak, stopSpeaking, isRecognitionAvailable,
   startRecognition, RecognitionHandle, matchScore,
@@ -13,14 +14,16 @@ import { colors, font, spacing } from "../theme";
 const PASS = 0.6;
 
 export function ShadowingScreen({ onBack }: { onBack: () => void }) {
-  const [i, setI] = useState(0);
+  const r = useRound("shadowing", shadowItems.length);
+  const i = r.index;
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState("");
   const [score, setScore] = useState<number | null>(null);
   const [passes, setPasses] = useState(0);
   const [showEn, setShowEn] = useState(false);
-  const [done, setDone] = useState(false);
   const recRef = useRef<RecognitionHandle | null>(null);
+  // Count each item at most once, even if it is said correctly again.
+  const creditedRef = useRef(-1);
   const supported = isRecognitionAvailable();
 
   const item = shadowItems[i];
@@ -50,7 +53,10 @@ export function ShadowingScreen({ onBack }: { onBack: () => void }) {
   function finish(transcript: string) {
     const s = matchScore(item.ko, transcript);
     setScore(s);
-    if (s >= PASS) setPasses((p) => p + 1);
+    if (s >= PASS && creditedRef.current !== r.pos) {
+      creditedRef.current = r.pos;
+      setPasses((p) => p + 1);
+    }
     stopRec();
   }
 
@@ -61,26 +67,25 @@ export function ShadowingScreen({ onBack }: { onBack: () => void }) {
   }
 
   function advance() {
-    if (i + 1 >= shadowItems.length) setDone(true);
-    else { setI(i + 1); setHeard(""); setScore(null); setShowEn(false); }
+    setHeard(""); setScore(null); setShowEn(false); r.advance();
   }
   function restart() {
     stopSpeaking();
-    setI(0); setHeard(""); setScore(null); setPasses(0); setShowEn(false); setDone(false);
+    r.newRound(); creditedRef.current = -1; setHeard(""); setScore(null); setPasses(0); setShowEn(false);
   }
 
-  if (done) {
+  if (r.done) {
     return (
       <Screen>
         <ActivityHeader title="쉐도잉 Shadowing" onBack={onBack} />
-        <DoneCard score={passes} total={shadowItems.length} onRestart={restart} onBack={onBack} mode="shadowing" modeLabel="쉐도잉 Shadowing" />
+        <DoneCard score={passes} total={r.size} restartLabel="다음 라운드 Next round" note={r.note()} onRestart={restart} onBack={onBack} mode="shadowing" modeLabel="쉐도잉 Shadowing" />
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <ActivityHeader title="쉐도잉 Shadowing" onBack={onBack} step={i + 1} total={shadowItems.length} />
+      <ActivityHeader title="쉐도잉 Shadowing" onBack={onBack} step={r.pos + 1} total={r.size} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: spacing.xl }}
@@ -170,7 +175,7 @@ export function ShadowingScreen({ onBack }: { onBack: () => void }) {
             style={{ flex: 1, marginRight: spacing.sm }}
           />
           <Button
-            title={i + 1 >= shadowItems.length ? "끝내기 Finish" : "다음 Next ›"}
+            title={r.isLast ? "끝내기 Finish" : "다음 Next ›"}
             onPress={advance}
             style={{ flex: 1, marginLeft: spacing.sm }}
           />

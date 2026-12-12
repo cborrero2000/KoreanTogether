@@ -4,7 +4,7 @@ import { Screen, Card, Body, H2 } from "../components/UI";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { reviewItems } from "../data/review";
 import { dueCount, stats } from "../srs";
-import { getStats, isStreakActiveToday } from "../stats";
+import { getStats, isStreakActiveToday, currentStreak } from "../stats";
 import { colors, font, shape, spacing } from "../theme";
 
 export function StatsScreen({ onBack }: { onBack: () => void }) {
@@ -13,11 +13,14 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
   const srsStats = stats(reviewItems.map((r) => r.id));
   const modes = Object.entries(data.byMode).sort((a, b) => b[1].sessions - a[1].sessions);
 
-  const streakLabel = data.streak === 0
-    ? "Start a session to begin your streak!"
+  const streak = currentStreak(data);
+  const streakLabel = streak === 0
+    ? data.totalSessions > 0
+      ? "Finish an activity today to start a new streak!"
+      : "Start a session to begin your streak!"
     : isStreakActiveToday(data)
-    ? `${data.streak} day${data.streak === 1 ? "" : "s"} — today counts!`
-    : `${data.streak} day${data.streak === 1 ? "" : "s"} — practice today to keep it going!`;
+    ? `${streak} day${streak === 1 ? "" : "s"} — today counts!`
+    : `${streak} day${streak === 1 ? "" : "s"} — practice today to keep it going!`;
 
   return (
     <Screen>
@@ -29,7 +32,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
         {/* Streak */}
         <Card style={{ marginTop: spacing.md, alignItems: "center" }}>
           <Text style={s.streakEmoji}>🔥</Text>
-          <Text style={s.streakNum}>{data.streak}</Text>
+          <Text style={s.streakNum}>{streak}</Text>
           <Body style={{ color: colors.onSurfaceVariant, textAlign: "center" }}>{streakLabel}</Body>
         </Card>
 
@@ -42,7 +45,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
           <Card style={{ ...s.totalCard, marginLeft: spacing.sm }}>
             <Text style={s.totalNum}>{due}</Text>
             <Body style={{ color: colors.onSurfaceVariant, textAlign: "center" }}>
-              Cards due now (of {srsStats.total})
+              Recall cards to do today
             </Body>
           </Card>
         </View>

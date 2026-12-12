@@ -3,17 +3,18 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Screen, Card, Body, Button, ChoiceButton, H2, Rom } from "../components/UI";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { DoneCard } from "../components/DoneCard";
+import { useRound } from "../components/useRound";
 import { useDialogPlayer } from "../components/useDialogPlayer";
 import { stopSpeaking } from "../speech/speech";
 import { dialogs } from "../data/content";
 import { colors, font, shape, spacing } from "../theme";
 
 export function DialogScreen({ onBack }: { onBack: () => void }) {
-  const [i, setI] = useState(0);
+  const r = useRound("dialog", dialogs.length);
+  const i = r.index;
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [showEn, setShowEn] = useState(false);
-  const [done, setDone] = useState(false);
 
   const item = dialogs[i];
   const player = useDialogPlayer(item.lines);
@@ -25,26 +26,25 @@ export function DialogScreen({ onBack }: { onBack: () => void }) {
   }
   function next() {
     player.stop();
-    if (i + 1 >= dialogs.length) setDone(true);
-    else { setI(i + 1); setPicked(null); setShowEn(false); }
+    setPicked(null); setShowEn(false); r.advance();
   }
   function restart() {
     stopSpeaking();
-    setI(0); setPicked(null); setScore(0); setShowEn(false); setDone(false);
+    r.newRound(); setPicked(null); setScore(0); setShowEn(false);
   }
 
-  if (done) {
+  if (r.done) {
     return (
       <Screen>
         <ActivityHeader title="대화 Dialog" onBack={onBack} />
-        <DoneCard score={score} total={dialogs.length} onRestart={restart} onBack={onBack} mode="dialog" modeLabel="대화 Dialog & Question" />
+        <DoneCard score={score} total={r.size} restartLabel="다음 라운드 Next round" note={r.note()} onRestart={restart} onBack={onBack} mode="dialog" modeLabel="대화 Dialog & Question" />
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <ActivityHeader title="대화 Dialog" onBack={onBack} step={i + 1} total={dialogs.length} />
+      <ActivityHeader title="대화 Dialog" onBack={onBack} step={r.pos + 1} total={r.size} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: spacing.xl }}
@@ -114,7 +114,7 @@ export function DialogScreen({ onBack }: { onBack: () => void }) {
               {picked === item.answer ? "✓ 맞아요! Correct!" : "아쉬워요 — the highlighted one is right."}
             </Body>
             <Button
-              title={i + 1 >= dialogs.length ? "See results" : "다음 Next"}
+              title={r.isLast ? "See results" : "다음 Next"}
               onPress={next}
               style={{ marginTop: spacing.md }}
             />

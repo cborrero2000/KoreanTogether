@@ -208,12 +208,25 @@ function pitchFor(which: "a" | "b" | undefined, sameVoice: boolean): number {
   return 1.0; // natural pitch for the main voice — no pitch-shifting
 }
 
+// Every speak()/stopSpeaking() starts a new "generation". Callbacks from an
+// older utterance (one that was interrupted or cancelled) are ignored, so a
+// chain like "play next line when this one ends" can't fire twice or run on
+// after the user pressed Stop/Play again or left the screen.
+let generation = 0;
+
 export function speak(text: string, opts?: SpeakOpts) {
-  if (Platform.OS === "web") speakWeb(text, opts);
-  else speakNative(text, opts);
+  const gen = ++generation;
+  const live = () => gen === generation;
+  const guarded: SpeakOpts = {
+    ...opts,
+    onStart: opts?.onStart && (() => { if (live()) opts.onStart!(); }),
+    onDone: opts?.onDone && (() => { if (live()) opts.onDone!(); }),
+  };
+  if (Platform.OS === "web") speakWeb(text, guarded, live);
+  else speakNative(text, guarded, live);
 }
 
-function speakWeb(text: string, opts?: SpeakOpts) {
+function speakWeb(text: string, opts: SpeakOpts | undefined, live: () => boolean) {
   const synth = (globalThis as any).speechSynthesis as SpeechSynthesis | undefined;
   if (!synth) return;
 
@@ -241,10 +254,11 @@ function speakWeb(text: string, opts?: SpeakOpts) {
   u.onerror = () => opts?.onDone?.();
 
   // Small delay so the engine has a tick to settle after cancel/resume.
-  setTimeout(() => synth.speak(u), 50);
+  // Skip it if something newer was spoken (or Stop pressed) in the meantime.
+  setTimeout(() => { if (live()) synth.speak(u); }, 50);
 }
 
-function speakNative(text: string, opts?: SpeakOpts) {
+function speakNative(text: string, opts: SpeakOpts | undefined, live: () => boolean) {
   // Android's TTS engine is asynchronous — stop() signals it to halt but the
   // engine takes a moment to fully reset. Calling speak() immediately after
   // can fire before the engine is ready, causing silent failures on repeat
@@ -252,6 +266,7 @@ function speakNative(text: string, opts?: SpeakOpts) {
   Speech.stop();
   const id = opts?.voiceId ?? resolveVoiceId(opts?.voice);
   setTimeout(() => {
+    if (!live()) return; // superseded by a newer speak() or stopSpeaking()
     Speech.speak(text, {
       language: LANG,
       voice: id ?? undefined,
@@ -266,6 +281,7 @@ function speakNative(text: string, opts?: SpeakOpts) {
 }
 
 export function stopSpeaking() {
+  generation++; // cancels any pending start and silences old callbacks
   if (Platform.OS === "web") (globalThis as any).speechSynthesis?.cancel();
   else Speech.stop();
 }
@@ -296,7 +312,36 @@ export function startRecognition(handlers: {
   onEnd?: () => void;
 }): RecognitionHandle | null {
   if (!isRecognitionAvailable()) return null;
-  return Platform.OS === "web" ? startRecognitionWeb(handlers) : startRecognitionNative(handlers);
+  // Some recognizers (several Android phones, Safari) stop listening without
+  // ever flagging a result as final, which left screens waiting forever. Track
+  // the latest transcript and hand it over as final when listening ends.
+  let last = "";
+  let finalSent = false;
+  let stoppedByUser = false;
+  const wrapped = {
+    onResult: (t: string, isFinal: boolean) => {
+      if (finalSent) return;
+      last = t;
+      if (isFinal) finalSent = true;
+      handlers.onResult(t, isFinal);
+    },
+    onError: handlers.onError,
+    onEnd: () => {
+      if (!finalSent && !stoppedByUser && last) {
+        finalSent = true;
+        handlers.onResult(last, true);
+      }
+      handlers.onEnd?.();
+    },
+  };
+  const h = Platform.OS === "web" ? startRecognitionWeb(wrapped) : startRecognitionNative(wrapped);
+  if (!h) return null;
+  return {
+    stop: () => {
+      stoppedByUser = true;
+      h.stop();
+    },
+  };
 }
 
 function startRecognitionWeb(handlers: {

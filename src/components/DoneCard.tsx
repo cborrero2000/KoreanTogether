@@ -11,6 +11,8 @@ export function DoneCard({
   onBack,
   mode,
   modeLabel,
+  restartLabel,
+  note,
 }: {
   score: number;
   total: number;
@@ -20,6 +22,10 @@ export function DoneCard({
   mode?: string;
   /** Display label for the Progress screen, e.g. "단어 Vocabulary". */
   modeLabel?: string;
+  /** Label for the restart button (rounds use "Next round"). */
+  restartLabel?: string;
+  /** Optional extra line under the score, e.g. how much of the list you've covered. */
+  note?: string;
 }) {
   const recorded = useRef(false);
   useEffect(() => {
@@ -44,8 +50,11 @@ export function DoneCard({
       <H2 style={{ marginTop: spacing.sm, textAlign: "center" }}>{msg}</H2>
       <Text style={s.score}>{score} / {total}</Text>
       <Body style={{ color: colors.onSurfaceVariant }}>{pct}% correct</Body>
+      {note ? (
+        <Body style={{ color: colors.onSurfaceVariant, textAlign: "center", marginTop: spacing.xs }}>{note}</Body>
+      ) : null}
       <Button
-        title="다시 하기 Try again"
+        title={restartLabel ?? "다시 하기 Try again"}
         icon="🔁"
         onPress={onRestart}
         style={{ marginTop: spacing.lg, alignSelf: "stretch" }}

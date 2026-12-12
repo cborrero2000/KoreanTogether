@@ -3,18 +3,19 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Screen, Card, Body, Button, ChoiceButton, H2, Rom } from "../components/UI";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { DoneCard } from "../components/DoneCard";
+import { useRound } from "../components/useRound";
 import { useDialogPlayer } from "../components/useDialogPlayer";
 import { stopSpeaking } from "../speech/speech";
 import { clips } from "../data/content";
 import { colors, font, spacing } from "../theme";
 
 export function ListenPracticeScreen({ onBack }: { onBack: () => void }) {
-  const [i, setI] = useState(0);
+  const r = useRound("practice", clips.length);
+  const i = r.index;
   const [showTranscript, setShowTranscript] = useState(false);
   const [showEn, setShowEn] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
-  const [done, setDone] = useState(false);
 
   const item = clips[i];
   const player = useDialogPlayer(item.lines);
@@ -26,26 +27,25 @@ export function ListenPracticeScreen({ onBack }: { onBack: () => void }) {
   }
   function next() {
     player.stop();
-    if (i + 1 >= clips.length) setDone(true);
-    else { setI(i + 1); setShowTranscript(false); setShowEn(false); setPicked(null); }
+    setShowTranscript(false); setShowEn(false); setPicked(null); r.advance();
   }
   function restart() {
     stopSpeaking();
-    setI(0); setShowTranscript(false); setShowEn(false); setPicked(null); setScore(0); setDone(false);
+    r.newRound(); setShowTranscript(false); setShowEn(false); setPicked(null); setScore(0);
   }
 
-  if (done) {
+  if (r.done) {
     return (
       <Screen>
         <ActivityHeader title="듣기 연습 Listening" onBack={onBack} />
-        <DoneCard score={score} total={clips.length} onRestart={restart} onBack={onBack} mode="practice" modeLabel="듣기 연습 Listening Practice" />
+        <DoneCard score={score} total={r.size} restartLabel="다음 라운드 Next round" note={r.note()} onRestart={restart} onBack={onBack} mode="practice" modeLabel="듣기 연습 Listening Practice" />
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <ActivityHeader title="듣기 연습 Listening Practice" onBack={onBack} step={i + 1} total={clips.length} />
+      <ActivityHeader title="듣기 연습 Listening Practice" onBack={onBack} step={r.pos + 1} total={r.size} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: spacing.xl }}
@@ -135,7 +135,7 @@ export function ListenPracticeScreen({ onBack }: { onBack: () => void }) {
         )}
 
         <Button
-          title={i + 1 >= clips.length ? "끝내기 Finish" : "다음 Next ›"}
+          title={r.isLast ? "끝내기 Finish" : "다음 Next ›"}
           onPress={next}
           style={{ marginTop: spacing.lg }}
         />

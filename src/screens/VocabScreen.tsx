@@ -1,13 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Screen, Card, Body, Button, Rom } from "../components/UI";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { speak, stopSpeaking } from "../speech/speech";
 import { vocab } from "../data/content";
+import { getItem, setItem } from "../storage";
 import { colors, font, spacing } from "../theme";
 
+const POS_KEY = "kt_vocab_pos";
+
 export function VocabScreen({ onBack }: { onBack: () => void }) {
-  const [i, setI] = useState(0);
+  // Resume at the last word you were on (1,100 words — don't restart at #1).
+  const [i, setI] = useState(() => {
+    const saved = Number(getItem(POS_KEY));
+    return Number.isInteger(saved) && saved >= 0 && saved < vocab.length ? saved : 0;
+  });
+  useEffect(() => { setItem(POS_KEY, String(i)); }, [i]);
   const [showSentence, setShowSentence] = useState(false);
   const [showEn, setShowEn] = useState(false);
 

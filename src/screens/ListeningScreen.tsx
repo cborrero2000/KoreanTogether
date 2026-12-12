@@ -3,26 +3,27 @@ import { ScrollView, View } from "react-native";
 import { Screen, Card, Body, Button, ChoiceButton, H2, Rom } from "../components/UI";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { DoneCard } from "../components/DoneCard";
+import { useRound } from "../components/useRound";
 import { speak, stopSpeaking } from "../speech/speech";
 import { listening } from "../data/content";
 import { colors, font, spacing } from "../theme";
 import { shuffle } from "../util";
 
 export function ListeningScreen({ onBack }: { onBack: () => void }) {
-  const [i, setI] = useState(0);
+  const r = useRound("listening", listening.length);
+  const i = r.index;
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
-  const [done, setDone] = useState(false);
   const [showTranslation, setShowTranslation] = useState(false);
 
   const item = listening[i];
-  const options = useMemo(() => shuffle(item.options), [i]);
+  const options = useMemo(() => shuffle(item.options), [r.round, r.pos]);
   const answerIndex = options.indexOf(item.say);
 
   useEffect(() => {
     const t = setTimeout(() => speak(item.say), 350);
     return () => { clearTimeout(t); stopSpeaking(); };
-  }, [i]);
+  }, [r.round, r.pos]);
 
   function choose(idx: number) {
     if (picked != null) return;
@@ -30,26 +31,25 @@ export function ListeningScreen({ onBack }: { onBack: () => void }) {
     if (idx === answerIndex) setScore((s) => s + 1);
   }
   function next() {
-    if (i + 1 >= listening.length) setDone(true);
-    else { setI(i + 1); setPicked(null); setShowTranslation(false); }
+    setPicked(null); setShowTranslation(false); r.advance();
   }
   function restart() {
     stopSpeaking();
-    setI(0); setPicked(null); setScore(0); setDone(false); setShowTranslation(false);
+    r.newRound(); setPicked(null); setScore(0); setShowTranslation(false);
   }
 
-  if (done) {
+  if (r.done) {
     return (
       <Screen>
         <ActivityHeader title="듣기 Listen & Choose" onBack={onBack} />
-        <DoneCard score={score} total={listening.length} onRestart={restart} onBack={onBack} mode="listening" modeLabel="듣기 Listen & Choose" />
+        <DoneCard score={score} total={r.size} restartLabel="다음 라운드 Next round" note={r.note()} onRestart={restart} onBack={onBack} mode="listening" modeLabel="듣기 Listen & Choose" />
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <ActivityHeader title="듣기 Listen & Choose" onBack={onBack} step={i + 1} total={listening.length} />
+      <ActivityHeader title="듣기 Listen & Choose" onBack={onBack} step={r.pos + 1} total={r.size} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: spacing.xl }}
@@ -118,7 +118,7 @@ export function ListeningScreen({ onBack }: { onBack: () => void }) {
               </Card>
             )}
             <Button
-              title={i + 1 >= listening.length ? "See results" : "다음 Next"}
+              title={r.isLast ? "See results" : "다음 Next"}
               onPress={next}
               style={{ marginTop: spacing.md }}
             />

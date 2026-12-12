@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Screen, Card, Body, Button, H2, Rom } from "../components/UI";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { DoneCard } from "../components/DoneCard";
+import { useRound } from "../components/useRound";
 import { speak, stopSpeaking } from "../speech/speech";
 import { speaking, vocab } from "../data/content";
 import { colors, font, shape, spacing, MIN_TOUCH } from "../theme";
@@ -17,15 +18,15 @@ const POOL: BuildItem[] = [...speaking, ...vocab.map((v) => v.sentence)].filter(
 type Chip = { id: number; word: string };
 
 export function BuildScreen({ onBack }: { onBack: () => void }) {
-  const [i, setI] = useState(0);
+  const r = useRound("build", POOL.length);
+  const i = r.index;
   const [answer, setAnswer] = useState<Chip[]>([]);
   const [checked, setChecked] = useState<null | boolean>(null);
   const [score, setScore] = useState(0);
-  const [done, setDone] = useState(false);
 
   const item = POOL[i];
-  const tokens = useMemo(() => item.ko.trim().split(/\s+/), [i]);
-  const bank = useMemo(() => shuffle(tokens.map((word, id) => ({ id, word }))), [i]);
+  const tokens = useMemo(() => item.ko.trim().split(/\s+/), [r.round, r.pos]);
+  const bank = useMemo(() => shuffle(tokens.map((word, id) => ({ id, word }))), [r.round, r.pos]);
   const usedIds = new Set(answer.map((c) => c.id));
   const remaining = bank.filter((c) => !usedIds.has(c.id));
 
@@ -40,26 +41,25 @@ export function BuildScreen({ onBack }: { onBack: () => void }) {
   function clear() { setAnswer([]); setChecked(null); }
   function next() {
     stopSpeaking();
-    if (i + 1 >= POOL.length) setDone(true);
-    else { setI(i + 1); setAnswer([]); setChecked(null); }
+    setAnswer([]); setChecked(null); r.advance();
   }
   function restart() {
     stopSpeaking();
-    setI(0); setAnswer([]); setChecked(null); setScore(0); setDone(false);
+    r.newRound(); setAnswer([]); setChecked(null); setScore(0);
   }
 
-  if (done) {
+  if (r.done) {
     return (
       <Screen>
         <ActivityHeader title="만들기 Build It" onBack={onBack} />
-        <DoneCard score={score} total={POOL.length} onRestart={restart} onBack={onBack} mode="build" modeLabel="만들기 Build It" />
+        <DoneCard score={score} total={r.size} restartLabel="다음 라운드 Next round" note={r.note()} onRestart={restart} onBack={onBack} mode="build" modeLabel="만들기 Build It" />
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <ActivityHeader title="만들기 Build It" onBack={onBack} step={i + 1} total={POOL.length} />
+      <ActivityHeader title="만들기 Build It" onBack={onBack} step={r.pos + 1} total={r.size} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: spacing.xl }}
@@ -135,7 +135,7 @@ export function BuildScreen({ onBack }: { onBack: () => void }) {
                 <Button title="다시 Try again" variant="outlined" onPress={clear} style={{ flex: 1, marginRight: spacing.sm }} />
               )}
               <Button
-                title={i + 1 >= POOL.length ? "끝내기 Finish" : "다음 Next ›"}
+                title={r.isLast ? "끝내기 Finish" : "다음 Next ›"}
                 onPress={next}
                 style={{ flex: 1, marginLeft: checked ? 0 : spacing.sm }}
               />

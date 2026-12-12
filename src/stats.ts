@@ -1,4 +1,5 @@
 import { getJSON, setJSON } from "./storage";
+import { localDateStr } from "./util";
 
 /**
  * Progress tracking: daily streak + per-mode session/accuracy totals.
@@ -16,18 +17,28 @@ export type StatsData = {
 
 const KEY = "kt_stats_v1";
 
-const EMPTY: StatsData = { streak: 0, lastActiveDate: null, totalSessions: 0, byMode: {} };
-
-function todayStr(d = new Date()): string {
-  return d.toISOString().slice(0, 10);
+// Days are counted in the device's local time zone, so evening practice
+// counts for the day it actually happened (UTC dates flipped at 7–8 pm in
+// North America and could break or double-count a streak).
+function todayStr(): string {
+  return localDateStr();
 }
 
 function yesterdayStr(): string {
-  return todayStr(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  const d = new Date();
+  d.setDate(d.getDate() - 1); // calendar-aware (DST-safe)
+  return localDateStr(d);
 }
 
 export function getStats(): StatsData {
-  return getJSON<StatsData>(KEY, EMPTY);
+  // Fresh object every time so callers can't mutate a shared default.
+  return getJSON<StatsData>(KEY, { streak: 0, lastActiveDate: null, totalSessions: 0, byMode: {} });
+}
+
+/** The streak as it stands today: 0 if the last practice was before yesterday. */
+export function currentStreak(data: StatsData): number {
+  const d = data.lastActiveDate;
+  return d === todayStr() || d === yesterdayStr() ? data.streak : 0;
 }
 
 /** Record one finished activity (a DoneCard view). Safe to call once per completion. */
