@@ -27,16 +27,26 @@ const wordSentences: ReviewItem[] = vocab.map((v, i) => ({
 }));
 const sayIt: ReviewItem[] = speaking.map((s, i) => ({ id: `s${i}`, ko: s.ko, rom: s.rom, en: s.en, kind: "sentence" as const }));
 
-// Core Words that aren't already in the vocabulary list (same spelling), plus
-// a few homonyms whose meaning is genuinely new — so Recall has no duplicates.
+// Core Words that aren't already in the vocabulary list, plus homonyms whose
+// meaning is genuinely new (e.g. 개 "dog" vs. vocab's 개 counter), each added
+// once — so Recall gets no duplicate cards.
 const vocabKo = new Set(vocab.map((v) => v.ko));
-const NEW_MEANINGS = new Set(["일|one", "이|two", "열|ten", "눈|snow", "병|bottle (counter)", "분|people (polite counter)", "쓰다|to be bitter"]);
+const NEW_MEANINGS = new Set(["일|one", "이|two", "눈|snow", "개|dog", "배|boat / ship"]);
+const CORE_HOMONYMS = new Set(["팔|arm"]); // second meaning of a new word
 const coreNew: ReviewItem[] = [];
+const seenCore = new Set<string>();
 coreWords.forEach((w, i) => {
-  if (vocabKo.has(w.ko) && !NEW_MEANINGS.has(`${w.ko}|${w.en}`)) return;
+  const key = `${w.ko}|${w.en}`;
+  let take: boolean;
+  if (NEW_MEANINGS.has(key)) take = !seenCore.has(key);
+  else if (vocabKo.has(w.ko)) take = false;
+  else take = !seenCore.has(w.ko) || CORE_HOMONYMS.has(key);
+  if (!take) return;
+  seenCore.add(w.ko);
+  seenCore.add(key);
   coreNew.push(
-    { id: `c${i}`, ko: w.ko, rom: w.rom, en: w.en, emoji: w.emoji, kind: "word" },
-    { id: `cs${i}`, ko: w.sentence.ko, rom: w.sentence.rom, en: w.sentence.en, emoji: w.emoji, kind: "sentence" },
+    { id: `k${i}`, ko: w.ko, rom: w.rom, en: w.en, emoji: w.emoji, kind: "word" },
+    { id: `ks${i}`, ko: w.sentence.ko, rom: w.sentence.rom, en: w.sentence.en, emoji: w.emoji, kind: "sentence" },
   );
 });
 

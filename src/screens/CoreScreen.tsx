@@ -11,12 +11,12 @@ import { shuffle } from "../util";
 import { colors, font, shape, spacing, MIN_TOUCH } from "../theme";
 
 /**
- * Core Words: 40 themed lessons of ~20 everyday words, in the style of a
- * "core 800 words" beginner series. Study a lesson (hear each word and its
+ * Core Words: 40 lessons that follow the "Basic Vocabulary" video series
+ * episode by episode (~20 words each). Study a lesson (hear each word and its
  * example sentence), take its listening quiz, and review earlier lessons.
  */
 
-const BEST_KEY = "kt_core_best_v1"; // lesson index -> best quiz %
+const BEST_KEY = "kt_core_best_v2"; // lesson index -> best quiz %
 const PASS_PCT = 80;
 const REVIEW_SIZE = 20;
 
@@ -78,8 +78,9 @@ function LessonList({
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: spacing.xl }}>
         <Card style={{ marginTop: spacing.md, backgroundColor: colors.secondaryContainer }}>
           <Body style={{ color: colors.onSecondaryContainer, fontWeight: "700" }}>
-            {coreWords.length} everyday words in {coreLessons.length} short lessons. Learn a lesson, pass its
-            listening quiz ({PASS_PCT}%+), and keep earlier lessons fresh with Review.
+            {coreWords.length} everyday words from the {coreLessons.length}-episode Basic Vocabulary series, one
+            lesson per episode. Learn a lesson, pass its listening quiz ({PASS_PCT}%+), and keep earlier
+            lessons fresh with Review.
           </Body>
           <Text style={s.progressLine}>
             ✓ {passed} / {coreLessons.length} lessons passed
@@ -121,7 +122,7 @@ function LessonList({
                 <Text style={[s.lessonNumText, done && { color: colors.onCorrect }]}>{done ? "✓" : i + 1}</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.lessonKo}>{l.titleKo}</Text>
+                <Text style={s.lessonKo}>{l.titleKo} · Episode {i + 1}</Text>
                 <Text style={s.lessonEn}>{l.title} · {l.words.length} words</Text>
               </View>
               {pct != null ? <Text style={[s.lessonPct, { color: done ? colors.correct : colors.onSurfaceVariant }]}>{pct}%</Text> : null}
@@ -166,7 +167,7 @@ function LessonView({ index, onBack, onQuiz }: { index: number; onBack: () => vo
 
   return (
     <Screen>
-      <ActivityHeader title={`${index + 1}. ${lesson.titleKo}`} onBack={() => { stop(); onBack(); }} />
+      <ActivityHeader title={`${lesson.titleKo} Lesson ${index + 1}`} onBack={() => { stop(); onBack(); }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: spacing.xl }}>
         <Body style={{ color: colors.onSurfaceVariant, marginTop: spacing.md }}>
           {lesson.title} — tap a word to hear it, or play the whole lesson.
